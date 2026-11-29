@@ -10,12 +10,8 @@
 #include <cstdint>
 
 
-ConnectedComponents::ConnectedComponents() = default;
-
-
 namespace {
-    ConnectedComponents::Box findBoxElements(const cv::Mat& mask, std::vector<uint8_t>& visited, int startX,
-                                             int startY) {
+    Box findBoxElements(const cv::Mat& mask, std::vector<uint8_t>& visited, int startX, int startY) {
         //bfs
         struct Point {
             int x = 0;
@@ -56,74 +52,75 @@ namespace {
                 }
             }
         }
-        ConnectedComponents::Box box = {
+        Box box = {
             minX, minY, maxX - minX + 1, maxY - minY + 1, areaCounter
         };
         return box;
     }
+
+    bool areBoxesClose(const Box& box1, const Box& box2, const int mergeDistance) {
+        const int left1 = box1.x;
+        const int right1 = box1.x + box1.width;
+        const int top1 = box1.y;
+        const int bottom1 = box1.y + box1.height;
+
+        const int left2 = box2.x;
+        const int right2 = box2.x + box2.width;
+        const int top2 = box2.y;
+        const int bottom2 = box2.y + box2.height;
+
+
+        const int gapX = std::max(left1, left2) - std::min(right1, right2);
+        const int gapY = std::max(top1, top2) - std::min(bottom1, bottom2);
+
+        return gapX <= mergeDistance && gapY <= mergeDistance;
+    }
 }
 
-std::vector<ConnectedComponents::Box> ConnectedComponents::findObjects(const cv::Mat& mask, int minArea) {
-    std::vector<Box> objects;
-    std::vector<std::uint8_t> visited(mask.rows * mask.cols, 0);
 
-    for (int i = 0; i < mask.rows; i++) {
-        for (int j = 0; j < mask.cols; j++) {
-            if (visited[i * mask.cols + j]) continue;
+namespace ConnectedComponents {
+    std::vector<Box> findObjects(const cv::Mat& mask, int minArea) {
+        std::vector<Box> objects;
+        std::vector<std::uint8_t> visited(mask.rows * mask.cols, 0);
 
-            if (mask.at<uint8_t>(i, j) == 255) {
-                Box box = findBoxElements(mask, visited, j, i);
-                if (box.area >= minArea) {
-                    objects.push_back(box);
+        for (int i = 0; i < mask.rows; i++) {
+            for (int j = 0; j < mask.cols; j++) {
+                if (visited[i * mask.cols + j]) continue;
+
+                if (mask.at<uint8_t>(i, j) == 255) {
+                    Box box = findBoxElements(mask, visited, j, i);
+                    if (box.area >= minArea) {
+                        objects.push_back(box);
+                    }
                 }
             }
         }
+        return objects;
     }
-    return objects;
-}
 
-std::vector<ConnectedComponents::Box>
-ConnectedComponents::mergeBoxes(const std::vector<Box>& boxes, int mergeDistance) {
-    std::vector<Box> result = boxes;
+    std::vector<Box> mergeBoxes(const std::vector<Box>& boxes, int mergeDistance) {
+        std::vector<Box> result = boxes;
 
 
-    bool changed = true;
-    while (changed) {
-        changed = false;
-        for (size_t i = 0; i < result.size() && !changed; ++i) {
-            for (size_t j = i + 1; j < result.size(); ++j) {
-                if (!areBoxesClose(result[i], result[j], mergeDistance)) continue;
+        bool changed = true;
+        while (changed) {
+            changed = false;
+            for (size_t i = 0; i < result.size() && !changed; ++i) {
+                for (size_t j = i + 1; j < result.size(); ++j) {
+                    if (!areBoxesClose(result[i], result[j], mergeDistance)) continue;
 
-                const int x1 = std::min(result[i].x, result[j].x);
-                const int y1 = std::min(result[i].y, result[j].y);
-                const int x2 = std::max(result[i].x + result[i].width,result[j].x + result[j].width);
-                const int y2 = std::max(result[i].y + result[i].height,result[j].y + result[j].height);
+                    const int x1 = std::min(result[i].x, result[j].x);
+                    const int y1 = std::min(result[i].y, result[j].y);
+                    const int x2 = std::max(result[i].x + result[i].width, result[j].x + result[j].width);
+                    const int y2 = std::max(result[i].y + result[i].height, result[j].y + result[j].height);
 
-                result[i] = {x1, y1, x2 - x1, y2 - y1, result[i].area + result[j].area};
-                result.erase(result.begin() + j);
-                changed = true;
-                break;
+                    result[i] = {x1, y1, x2 - x1, y2 - y1, result[i].area + result[j].area};
+                    result.erase(result.begin() + j);
+                    changed = true;
+                    break;
+                }
             }
         }
+        return result;
     }
-    return result;
-}
-
-
-bool ConnectedComponents::areBoxesClose(const Box& box1, const Box& box2, const int mergeDistance) {
-    const int left1 = box1.x;
-    const int right1 = box1.x + box1.width;
-    const int top1 = box1.y;
-    const int bottom1 = box1.y + box1.height;
-
-    const int left2 = box2.x;
-    const int right2 = box2.x + box2.width;
-    const int top2 = box2.y;
-    const int bottom2 = box2.y + box2.height;
-
-
-    const int gapX = std::max(left1, left2) - std::min(right1, right2);
-    const int gapY = std::max(top1, top2) - std::min(bottom1, bottom2);
-
-    return gapX <= mergeDistance && gapY <= mergeDistance;
 }

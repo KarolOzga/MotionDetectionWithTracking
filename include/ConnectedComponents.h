@@ -6,28 +6,13 @@
 #define MOTION_DETECTOR_CONNECTEDCOMPONENTS_H
 #include <vector>
 #include <opencv2/core.hpp>
+#include <Box.h>
 
 
-class ConnectedComponents {
-
-
-public:
-    ConnectedComponents();
-    struct Box {
-        int x;
-        int y;
-        int width;
-        int height;
-        int area;
-    };
-
-    static std::vector<Box> findObjects(const cv::Mat& mask, int minArea);
-    static std::vector<Box> mergeBoxes(const std::vector<Box>& boxes, int mergeDistance);
-    static bool areBoxesClose(const Box& box1, const Box& box2, int mergeDistance);
-
-
+namespace ConnectedComponents {
+    std::vector<Box> findObjects(const cv::Mat& mask, int minArea);
+    std::vector<Box> mergeBoxes(const std::vector<Box>& boxes, int mergeDistance);
 };
-
 
 
 #endif //MOTION_DETECTOR_CONNECTEDCOMPONENTS_H

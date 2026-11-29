@@ -1,10 +1,22 @@
 #include <iostream>
+#include <string>
 #include <opencv2/opencv.hpp>
 #include "BackgroundModel.h"
 #include "ConnectedComponents.h"
 #include "Morphology.h"
+#include "Tracker.h"
 constexpr int ESC_KEY = 27;
 constexpr int WORK_WIDTH = 960;
+
+namespace {
+    cv::Scalar colorForId(int id) {
+        static const cv::Scalar palette[] = {
+            {0, 255, 0}, {255, 128, 0}, {0, 200, 255}, {255, 0, 255},
+            {0, 255, 255}, {255, 255, 0}, {128, 0, 255}, {0, 128, 255}
+        };
+        return palette[id % 8];
+    }
+}
 
 int main(int argc, char** argv) {
     if (argc < 2) {
@@ -35,6 +47,9 @@ int main(int argc, char** argv) {
     cv::moveWindow("Mask", 960, 0);
     cv::moveWindow("Frame", 0, 600);
 
+    Tracker tracker(50.0, 8);
+
+
     std::vector<cv::Mat> initialFrames;
     for (int i = 0; initialFrames.size() < 40 && cap.read(frame); ++i) {
         if (i % 6 != 0) continue;
@@ -60,7 +75,37 @@ int main(int argc, char** argv) {
         mask = Morphology::close(mask, 9);
         auto boxes = ConnectedComponents::findObjects(mask, 190);
         // boxes = ConnectedComponents::mergeBoxes(boxes, 5);
+        const auto& tracks = tracker.update(boxes);
+        int confirmed = 0;
+        //vis
+        for (const auto& t : tracks) {
+            if (t.hits < 3) continue;
+            confirmed++;
+            const cv::Scalar color = colorForId(t.id);
 
+
+            for (size_t i = 1; i < t.trail.size(); ++i) {
+                cv::line(frame, t.trail[i - 1], t.trail[i], color, 2);
+            }
+
+
+            cv::rectangle(frame, cv::Rect(t.box.x, t.box.y, t.box.width, t.box.height), color, 2);
+
+
+            const std::string label = "ID " + std::to_string(t.id);
+            int baseline = 0;
+            const cv::Size textSize =
+                cv::getTextSize(label, cv::FONT_HERSHEY_SIMPLEX, 0.6, 2, &baseline);
+            const int labelY = std::max(t.box.y, textSize.height + 6);
+            cv::rectangle(frame,
+                          cv::Rect(t.box.x, labelY - textSize.height - 6, textSize.width + 8, textSize.height + 8),
+                          color, cv::FILLED);
+            cv::putText(frame, label, cv::Point(t.box.x + 4, labelY - 3),
+                        cv::FONT_HERSHEY_SIMPLEX, 0.6, cv::Scalar(0, 0, 0), 2);
+        }
+        cv::putText(frame, "Tracked: " + std::to_string(confirmed), cv::Point(10, 30),
+                    cv::FONT_HERSHEY_SIMPLEX, 0.9, cv::Scalar(255, 255, 255), 2);
+        //vis
 
         for (const auto& box : boxes) {
             cv::rectangle(frame, cv::Rect(box.x, box.y, box.width, box.height), cv::Scalar(0, 255, 0), 2);
