@@ -100,3 +100,4 @@ ctest --output-on-failure
 - One object can be split into several boxes when parts of it have a brightness close to
   the background (for example windows of a car).
 - Moving foliage and flickering light produce small false detections.
+- If there is a lot of objects on the screen, some of them may form one big box instead of couple smaller elements.
