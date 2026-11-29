@@ -10,7 +10,7 @@ TEST(ConnectedComponents, FindsPixel) {
     cv::Mat mask = cv::Mat::zeros(5, 5, CV_8UC1);
     mask.at<uint8_t>(2, 2) = 255;
 
-    auto boxes = ConnectedComponents().findObjects(mask, 1);
+    auto boxes = ConnectedComponents::findObjects(mask, 1);
 
     ASSERT_EQ(boxes.size(), 1);
     EXPECT_EQ(boxes[0].area, 1);
@@ -22,7 +22,7 @@ TEST(ConnectedComponents, FindsPixel) {
 
 TEST(ConnectedComponents, FindsNoneForEmptyMask) {
     cv::Mat mask = cv::Mat::zeros(5, 5, CV_8UC1);
-    auto boxes = ConnectedComponents().findObjects(mask, 1);
+    auto boxes = ConnectedComponents::findObjects(mask, 1);
 
     ASSERT_EQ(boxes.size(), 0);
 }
@@ -35,7 +35,7 @@ TEST(ConnectedComponents, FindsEdgeProperly) {
     mask.at<uint8_t>(3, 4) = 255;
     mask.at<uint8_t>(4, 3) = 255;
 
-    auto boxes = ConnectedComponents().findObjects(mask, 1);
+    auto boxes = ConnectedComponents::findObjects(mask, 1);
 
     ASSERT_EQ(boxes.size(), 1);
     EXPECT_EQ(boxes[0].area, 4);
@@ -54,7 +54,7 @@ TEST(ConnectedComponents, TreatsDiagonalPixelsAsConnected) {
     mask.at<uint8_t>(3, 3) = 255;
     mask.at<uint8_t>(4, 4) = 255;
 
-    auto boxes = ConnectedComponents().findObjects(mask, 1);
+    auto boxes = ConnectedComponents::findObjects(mask, 1);
 
     ASSERT_EQ(boxes.size(), 1);
     EXPECT_EQ(boxes[0].area, 5);
@@ -79,7 +79,7 @@ TEST(ConnectedComponents, FindsTwoSeparateObjects) {
     mask.at<uint8_t>(6, 5) = 255;
     mask.at<uint8_t>(6, 6) = 255;
 
-    auto boxes = ConnectedComponents().findObjects(mask, 1);
+    auto boxes = ConnectedComponents::findObjects(mask, 1);
 
     ASSERT_EQ(boxes.size(), 2);
 
