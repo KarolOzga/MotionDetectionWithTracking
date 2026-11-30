@@ -65,7 +65,7 @@ frame -> resize -> grayscale -> blur -> background model -> morphological closin
 
 ### Parameters
 
-The values below are the ones used in `main.cpp`, tuned for a frame width of 640 px.
+The values below are the ones used in `main.cpp`, tuned for a frame width of 960 px.
 <!-- TODO: double-check these against main.cpp before publishing -->
 
 | Parameter       | Meaning                                                      | Value |
@@ -175,7 +175,7 @@ Continuous integration (GitHub Actions) builds the project and runs the tests on
   vehicles driving right next to each other.
 - Greedy matching can swap IDs when two objects cross each other. Optimal assignment
   (Hungarian algorithm) or a motion model (Kalman filter) would reduce this.
-- Parameters are given in pixels and tuned by hand for a processed width of 640 px.
+- Parameters are given in pixels and tuned by hand for a processed width of 960 px.
 
 ## Roadmap
 
