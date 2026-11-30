@@ -6,7 +6,7 @@
 #include "Morphology.h"
 #include "Tracker.h"
 constexpr int ESC_KEY = 27;
-constexpr int WORK_WIDTH = 1920;
+constexpr int WORK_WIDTH = 960;
 
 namespace {
     cv::Scalar colorForId(int id) {
@@ -84,7 +84,7 @@ int main(int argc, char** argv) {
         const auto& tracks = tracker.update(boxes);
 
         const auto fps1 = std::chrono::steady_clock::now();
-        const double t = std::chrono::duration_cast<std::chrono::milliseconds>(fps1 - fps0).count();
+        // const double t = std::chrono::duration_cast<std::chrono::milliseconds>(fps1 - fps0).count();
         // sum += t;
 
         const auto t1 = std::chrono::steady_clock::now();
