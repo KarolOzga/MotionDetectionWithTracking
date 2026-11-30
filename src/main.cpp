@@ -63,6 +63,7 @@ int main(int argc, char** argv) {
     cap.set(cv::CAP_PROP_POS_FRAMES, 0);
 
     while (cap.read(frame)) {
+        const auto t0 = std::chrono::steady_clock::now();
         const double scale = static_cast<double>(WORK_WIDTH) / frame.cols;
         cv::resize(frame, frame, cv::Size(), scale, scale, cv::INTER_AREA);
 
@@ -73,9 +74,15 @@ int main(int argc, char** argv) {
         cv::Mat mask = background_model.update(gray);
         mask = Morphology::open(mask, 3);
         mask = Morphology::close(mask, 9);
-        auto boxes = ConnectedComponents::findObjects(mask, 190);
-        // boxes = ConnectedComponents::mergeBoxes(boxes, 5);
+        auto boxes = ConnectedComponents::findObjects(mask, 250);
+        boxes = ConnectedComponents::mergeBoxes(boxes, 5);
         const auto& tracks = tracker.update(boxes);
+
+        const auto t1 = std::chrono::steady_clock::now();
+        const double ms = std::chrono::duration_cast<std::chrono::milliseconds>(t1 - t0).count();
+        cv::putText(frame, cv::format("%.1f ms", ms), cv::Point(10, 60),
+            cv::FONT_HERSHEY_SIMPLEX, 0.8, cv::Scalar(255, 255, 255), 2);
+
         int confirmed = 0;
         //vis
         for (const auto& t : tracks) {
