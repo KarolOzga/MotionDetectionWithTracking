@@ -6,7 +6,7 @@
 #include "Morphology.h"
 #include "Tracker.h"
 constexpr int ESC_KEY = 27;
-constexpr int WORK_WIDTH = 960;
+constexpr int WORK_WIDTH = 1920;
 
 namespace {
     cv::Scalar colorForId(int id) {
@@ -62,10 +62,15 @@ int main(int argc, char** argv) {
     background_model.initialize(initialFrames);
     cap.set(cv::CAP_PROP_POS_FRAMES, 0);
 
+    // int counter = 0;
+    // long double sum = 0;
+
     while (cap.read(frame)) {
+        // const auto fps0 = std::chrono::steady_clock::now();
         const auto t0 = std::chrono::steady_clock::now();
         const double scale = static_cast<double>(WORK_WIDTH) / frame.cols;
         cv::resize(frame, frame, cv::Size(), scale, scale, cv::INTER_AREA);
+        // counter += 1;
 
         cv::cvtColor(frame, gray, cv::COLOR_BGR2GRAY);
 
@@ -78,10 +83,14 @@ int main(int argc, char** argv) {
         boxes = ConnectedComponents::mergeBoxes(boxes, 5);
         const auto& tracks = tracker.update(boxes);
 
+        const auto fps1 = std::chrono::steady_clock::now();
+        const double t = std::chrono::duration_cast<std::chrono::milliseconds>(fps1 - fps0).count();
+        // sum += t;
+
         const auto t1 = std::chrono::steady_clock::now();
         const double ms = std::chrono::duration_cast<std::chrono::milliseconds>(t1 - t0).count();
         cv::putText(frame, cv::format("%.1f ms", ms), cv::Point(10, 60),
-            cv::FONT_HERSHEY_SIMPLEX, 0.8, cv::Scalar(255, 255, 255), 2);
+                    cv::FONT_HERSHEY_SIMPLEX, 0.8, cv::Scalar(255, 255, 255), 2);
 
         int confirmed = 0;
         //vis
@@ -123,4 +132,6 @@ int main(int argc, char** argv) {
         cv::imshow("Frame", frame);
         if (cv::waitKey(delay) == ESC_KEY) break;
     }
+
+    // std::cout << 1000* counter / sum << " fps" << std::endl;
 }
