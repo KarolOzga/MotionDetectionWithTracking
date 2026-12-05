@@ -14,12 +14,13 @@ grayscale conversion, Gaussian blur and drawing.
 Each frame goes through the following pipeline:
 
 ```
-frame -> resize -> grayscale -> blur -> background model -> morphological closing
+frame -> resize -> grayscale -> blur -> background model -> opening + closing
       -> connected components -> merge boxes -> tracker -> drawing
 ```
 
-1. **Resize and grayscale.** The frame is downscaled to a fixed width, so all pixel-based
-   parameters mean the same thing for every video, then converted to one 8-bit channel.
+1. **Resize and grayscale.** The frame is downscaled to a fixed width (960 px), so all
+   pixel-based parameters mean the same thing for every video, then converted to one 8-bit
+   channel.
 2. **Gaussian blur** (5x5) removes most of the camera noise before any comparison.
 3. **Background model** (`BackgroundModel`). For every pixel the program keeps a running
    average of its brightness:
@@ -30,11 +31,14 @@ frame -> resize -> grayscale -> blur -> background model -> morphological closin
 
    A pixel is marked as motion when `|pixel - background| > threshold`. The result is a
    binary mask (255 = motion, 0 = background). Slow lighting changes are absorbed by the
-   background, fast movement is not.
-4. **Morphological closing** (`Morphology`). Dilation followed by erosion fills holes inside
-   moving objects (for example car windows) so one object does not fall apart into several
-   blobs. Both operations are written by hand and use separable passes (a horizontal and a
-   vertical one) instead of a full 2D window.
+   background, fast movement is not. The model is initialised from a sample of the first
+   frames of the video.
+4. **Morphology** (`Morphology`). A small opening (erosion, then dilation) removes isolated
+   noise pixels, and a closing (dilation, then erosion) fills holes inside moving objects
+   (for example car windows), so one object does not fall apart into several blobs.
+   Both operations are written by hand, are separable (a vertical and a horizontal pass
+   instead of a full 2D window) and are written so that the compiler can vectorise them
+   (see [Performance](#performance)).
 5. **Connected components** (`ConnectedComponents::findObjects`). White pixels of the mask are
    grouped into objects with a BFS over 8-neighbourhood. For every object the program
    computes a bounding box and its area (number of pixels). Objects smaller than `minArea`
@@ -58,26 +62,27 @@ frame -> resize -> grayscale -> blur -> background model -> morphological closin
 | Step                  | Cost per frame                                              |
 |-----------------------|-------------------------------------------------------------|
 | Background model      | O(W * H)                                                    |
-| Closing (separable)   | O(W * H * k), k = window size (instead of O(W * H * k^2))   |
+| Morphology (separable)| O(W * H * k), k = window size (instead of O(W * H * k^2))   |
 | Connected components  | O(W * H), every pixel is visited once                       |
 | Box merging           | O(n^3) worst case, n = number of boxes (small in practice)  |
 | Tracker               | O(T * D * log(T * D)), T tracks, D detections               |
 
 ### Parameters
 
-The values below are the ones used in `main.cpp`, tuned for a frame width of 640 px.
-<!-- TODO: double-check these against main.cpp before publishing -->
+The values below are the ones used in `main.cpp`, tuned for a processed frame width of 960 px.
 
-| Parameter       | Meaning                                                      | Value |
-|-----------------|--------------------------------------------------------------|-------|
-| `alpha`         | how fast the background adapts (0-1)                         | 0.02  |
-| `threshold`     | minimum brightness difference counted as motion              | 30    |
-| blur window     | Gaussian blur window size                                    | 5x5   |
-| closing window  | size of the morphological closing window                     | 15    |
-| `minArea`       | minimum object size in pixels                                | 250   |
-| `mergeDistance` | boxes closer than this (px) are merged                       | 20    |
-| `maxDistance`   | maximum centre distance for matching a track with a detection| 50    |
-| `maxMissed`     | frames a track survives without a match                      | 8     |
+| Parameter       | Meaning                                                       | Value |
+|-----------------|---------------------------------------------------------------|-------|
+| `WORK_WIDTH`    | width the frame is resized to before processing               | 960   |
+| `alpha`         | how fast the background adapts (0-1)                          | 0.02  |
+| `threshold`     | minimum brightness difference counted as motion               | 35    |
+| blur window     | Gaussian blur window size                                     | 5x5   |
+| opening window  | removes isolated noise pixels                                 | 3     |
+| closing window  | fills holes inside objects                                    | 9     |
+| `minArea`       | minimum object size in pixels                                 | 250   |
+| `mergeDistance` | boxes closer than this (px) are merged                        | 5     |
+| `maxDistance`   | maximum centre distance for matching a track with a detection | 50    |
+| `maxMissed`     | frames a track survives without a match                       | 8     |
 
 All distances and sizes are in pixels, so they depend on the resolution of the processed frame.
 
@@ -124,7 +129,7 @@ On Ubuntu:
 sudo apt-get install build-essential cmake libopencv-dev
 ```
 
-Build:
+Build (use Release, the timings below are meaningless in Debug):
 
 ```bash
 cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
@@ -136,6 +141,8 @@ Run on a video file (press `ESC` to quit):
 ```bash
 ./build/motion_detector path/to/video.mp4
 ```
+
+When the program ends it prints the average time of every stage per frame.
 
 ## Tests
 
@@ -161,10 +168,72 @@ Continuous integration (GitHub Actions) builds the project and runs the tests on
 
 ## Performance
 
-| Processed width | Time per frame | FPS |
-|-----------------|----------------|-----|
-| 960 px          | 33ms           | 32|
-| 1920 px         | 125ms           | 8|
+Every stage is timed separately with `std::chrono::steady_clock` and averaged over all frames
+of the video. Release build, processed width 960 px, single thread.
+
+Test machine: AMD Ryzen 7 5700U (8 cores / 16 threads), source video: 1920 x 1080, 13 seconds.
+
+| Stage                                  | Average time per frame |
+|----------------------------------------|------------------------|
+| Reading and decoding a frame (`cap.read`) | 23.6 ms             |
+| Resize + grayscale + blur              | 0.84 ms                |
+| Background model                       | 1.98 ms                |
+| Morphology (opening 3 + closing 9)     | 1.29 ms                |
+| Connected components                   | 1.28 ms                |
+| Box merging                            | < 0.01 ms              |
+| Tracker                                | < 0.01 ms              |
+| Drawing                                | 0.15 ms                |
+
+The detection and tracking algorithm itself takes about **5.4 ms per frame** (around 185 FPS).
+Most of the frame time is now spent decoding the video, not in my code.
+
+Processing time per frame for two processed widths. "Processing" is everything except
+reading and decoding the video; "whole loop" also includes `cap.read` (about 24 ms for this
+1080p video) and displaying the windows, which is what the program shows on screen.
+
+| Processed width | Processing, before optimisation | Processing, after optimisation | Whole loop, after optimisation |
+|-----------------|---------------------------------|--------------------------------|--------------------------------|
+| 960 px          | 33 ms (~30 FPS)                 | 5.4 ms (~185 FPS)              | ~30 ms (~33 FPS)               |
+| 1920 px         | 125 ms (~8 FPS)                 | 21 ms (~48 FPS)                | ~45 ms (~22 FPS)               |
+
+At 1920 px the whole loop is roughly `cap.read` + processing (24 ms + 21 ms), because both
+run one after another on the same thread.
+
+### Optimising morphology: 27.4 ms -> 1.3 ms (about 21x)
+
+The first measurement showed that morphology took **27.4 ms**, about 85% of the processing
+time. The algorithm was already separable, but the inner loop went over the neighbours of a
+single pixel:
+
+```cpp
+for (int x = 0; x < cols; ++x)            // every pixel
+    for (int dx = -half; dx <= half; ++dx) // check its neighbours
+        if (inside the image) maxVal = std::max(maxVal, row[x + dx]);
+```
+
+The inner loop was short (3 or 9 iterations) and had a branch in every iteration, so the
+compiler could not vectorise it. The new version swaps the loops: for every neighbour offset
+it processes the whole row at once.
+
+```cpp
+for (int dx = -half; dx <= half; ++dx)                 // every offset
+    for (int x = xBegin; x < xEnd; ++x)                 // the whole row, no branches
+        out[x] = std::max(out[x], in[x + dx]);
+```
+
+The result is identical (the maximum over the same window), image borders are handled once
+per row by clamping the loop range, and the inner loop now runs over contiguous memory
+without any condition. The compiler turns it into SIMD instructions that process many pixels
+with one instruction. The vertical pass works the same way, combining whole rows
+`y - half ... y + half`. The unit tests for morphology pass unchanged, which confirms that
+the output did not change.
+
+### What next
+
+Since reading and decoding takes about 80% of the frame time, parallelising the image
+processing stages would give little gain (Amdahl's law). The next step is a separate reader
+thread that decodes frames into a bounded queue while the main thread processes the previous
+frame, so the frame time becomes the slower of the two stages instead of their sum.
 
 ## Known limitations
 
@@ -175,7 +244,7 @@ Continuous integration (GitHub Actions) builds the project and runs the tests on
   vehicles driving right next to each other.
 - Greedy matching can swap IDs when two objects cross each other. Optimal assignment
   (Hungarian algorithm) or a motion model (Kalman filter) would reduce this.
-- Parameters are given in pixels and tuned by hand for a processed width of 640 px.
+- Parameters are given in pixels and tuned by hand for a processed width of 960 px.
 
 ## Roadmap
 
@@ -183,10 +252,12 @@ Continuous integration (GitHub Actions) builds the project and runs the tests on
 - [x] Stage 2: background model and motion mask
 - [x] Stage 3: connected components and bounding boxes
 - [x] Stage 4: unit tests (GoogleTest)
-- [x] Stage 5: noise handling (blur, morphological closing, merging nearby boxes)
+- [x] Stage 5: noise handling (blur, opening and closing, merging nearby boxes)
 - [x] Stage 6: object tracking with stable IDs, trails and per-ID colours
 - [x] Continuous integration (GitHub Actions)
-- [x] Performance measurements (time per frame, FPS per resolution)
+- [x] Performance measurements per stage
+- [x] Vectorisation-friendly morphology (27.4 ms -> 1.3 ms)
+- [ ] Concurrency: reader thread with a bounded queue (producer-consumer)
 - [ ] Stage 7: events, for example counting objects that cross a virtual line
 - [ ] Region of interest, to ignore areas without relevant motion (sky, bushes)
 - [ ] Better assignment: Hungarian algorithm, Kalman filter

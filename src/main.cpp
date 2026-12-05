@@ -6,7 +6,7 @@
 #include "Morphology.h"
 #include "Tracker.h"
 constexpr int ESC_KEY = 27;
-constexpr int WORK_WIDTH = 960;
+constexpr int WORK_WIDTH = 1920;
 
 namespace {
     cv::Scalar colorForId(int id) {
@@ -64,7 +64,7 @@ int main(int argc, char** argv) {
 
     int counter = 0;
     long long totalFramesLoadingTime = 0;
-    // long double sum = 0;
+    long double sum = 0;
     long long backgroundTimeSum = 0;
     long long morphologyTimeSum = 0;
     long long objectsTimeSum = 0;
@@ -74,7 +74,7 @@ int main(int argc, char** argv) {
 
     int capReadTimeSum = 0;
     while (true) {
-        // const auto fps0 = std::chrono::steady_clock::now();
+        const auto fps0 = std::chrono::steady_clock::now();
         counter += 1;
         const auto read_t0 = std::chrono::steady_clock::now();
         if (!cap.read(frame)) break;
@@ -126,9 +126,9 @@ int main(int argc, char** argv) {
         const auto tracker_t1 = std::chrono::steady_clock::now();
         trackerTimeSum += std::chrono::duration_cast<std::chrono::microseconds>(tracker_t1 - tracker_t0).count();
 
-        // const auto fps1 = std::chrono::steady_clock::now();
-        // const double t = std::chrono::duration_cast<std::chrono::milliseconds>(fps1 - fps0).count();
-        // sum += t;
+        const auto fps1 = std::chrono::steady_clock::now();
+        const double t = std::chrono::duration_cast<std::chrono::microseconds>(fps1 - fps0).count();
+        sum += t;
 
         const auto draw_t0 = std::chrono::steady_clock::now();
         const auto t1 = std::chrono::steady_clock::now();
@@ -180,7 +180,7 @@ int main(int argc, char** argv) {
         if (cv::waitKey(delay) == ESC_KEY) break;
     }
 
-    // std::cout << 1000* counter / sum << " fps" << std::endl;
+    std::cout << 1000000* counter / sum << " fps" << std::endl;
     std::cout << "Average cap read time: " << capReadTimeSum / counter << " us" << std::endl;
     std::cout << "Average frames loading time: " << totalFramesLoadingTime / counter << " us" << std::endl;
     std::cout << "Average draw time: " << drawTimeSum / counter << " us" << std::endl;
