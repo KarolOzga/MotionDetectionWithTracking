@@ -65,18 +65,6 @@ int main(int argc, char** argv) {
     background_model.initialize(initialFrames);
     cap.set(cv::CAP_PROP_POS_FRAMES, 0);
 
-    int counter = 0;
-    long long totalFramesLoadingTime = 0;
-    long double sum = 0;
-    long long backgroundTimeSum = 0;
-    long long morphologyTimeSum = 0;
-    long long objectsTimeSum = 0;
-    long long mergeTimeSum = 0;
-    long long trackerTimeSum = 0;
-    long long drawTimeSum = 0;
-
-    int capReadTimeSum = 0;
-
     BoundedQueue<cv::Mat> frameQueue(4);
 
     std::thread reader([&]()
@@ -89,60 +77,37 @@ int main(int argc, char** argv) {
         frameQueue.close();
     });
 
-    const auto loopStart = std::chrono::steady_clock::now();
     while (auto item = frameQueue.pop()) {
         cv::Mat frame = std::move(*item);
         const auto fps0 = std::chrono::steady_clock::now();
-        counter += 1;
         const auto t0 = std::chrono::steady_clock::now();
         const double scale = static_cast<double>(WORK_WIDTH) / frame.cols;
 
 
-        const auto loading_t0 = std::chrono::steady_clock::now();
         cv::resize(frame, frame, cv::Size(), scale, scale, cv::INTER_AREA);
-        // counter += 1;
 
         cv::cvtColor(frame, gray, cv::COLOR_BGR2GRAY);
 
         cv::GaussianBlur(gray, gray, cv::Size(5, 5), 0);
 
-        const auto loading_t1 = std::chrono::steady_clock::now();
-        totalFramesLoadingTime += std::chrono::duration_cast<std::chrono::microseconds>(loading_t1 - loading_t0).
-            count();
 
-        const auto background_t0 = std::chrono::steady_clock::now();
+
         cv::Mat mask = background_model.update(gray);
-        const auto background_t1 = std::chrono::steady_clock::now();
 
-        backgroundTimeSum += std::chrono::duration_cast<std::chrono::microseconds>(background_t1 - background_t0).
-            count();
 
-        const auto morphology_t0 = std::chrono::steady_clock::now();
         mask = Morphology::open(mask, 3);
         mask = Morphology::close(mask, 9);
-        const auto morphology_t1 = std::chrono::steady_clock::now();
 
-        morphologyTimeSum += std::chrono::duration_cast<std::chrono::microseconds>(morphology_t1 - morphology_t0).
-            count();
 
-        const auto objects_t0 = std::chrono::steady_clock::now();
+
         auto boxes = ConnectedComponents::findObjects(mask, 250);
-        const auto objects_t1 = std::chrono::steady_clock::now();
-        objectsTimeSum += std::chrono::duration_cast<std::chrono::microseconds>(objects_t1 - objects_t0).count();
 
-        const auto mege_t0 = std::chrono::steady_clock::now();
+
         boxes = ConnectedComponents::mergeBoxes(boxes, 5);
-        const auto mege_t1 = std::chrono::steady_clock::now();
-        mergeTimeSum += std::chrono::duration_cast<std::chrono::microseconds>(mege_t1 - mege_t0).count();
 
-        const auto tracker_t0 = std::chrono::steady_clock::now();
+
         const auto& tracks = tracker.update(boxes);
-        const auto tracker_t1 = std::chrono::steady_clock::now();
-        trackerTimeSum += std::chrono::duration_cast<std::chrono::microseconds>(tracker_t1 - tracker_t0).count();
 
-        const auto fps1 = std::chrono::steady_clock::now();
-        const double t = std::chrono::duration_cast<std::chrono::microseconds>(fps1 - fps0).count();
-        sum += t;
 
         const auto draw_t0 = std::chrono::steady_clock::now();
         const auto t1 = std::chrono::steady_clock::now();
@@ -184,10 +149,6 @@ int main(int argc, char** argv) {
         for (const auto& box : boxes) {
             cv::rectangle(frame, cv::Rect(box.x, box.y, box.width, box.height), cv::Scalar(0, 255, 0), 2);
         }
-
-        const auto draw_t1 = std::chrono::steady_clock::now();
-        drawTimeSum += std::chrono::duration_cast<std::chrono::microseconds>(draw_t1 - draw_t0).count();
-
         cv::imshow("Gray", gray);
         cv::imshow("Mask", mask);
         cv::imshow("Frame", frame);
