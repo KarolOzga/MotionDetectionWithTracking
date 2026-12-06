@@ -76,7 +76,7 @@ int main(int argc, char** argv) {
         }
         frameQueue.close();
     });
-
+    // cv::VideoWriter writer;
     while (auto item = frameQueue.pop()) {
         cv::Mat frame = std::move(*item);
         const auto fps0 = std::chrono::steady_clock::now();
@@ -111,7 +111,7 @@ int main(int argc, char** argv) {
 
         const auto draw_t0 = std::chrono::steady_clock::now();
         const auto t1 = std::chrono::steady_clock::now();
-        const double ms = std::chrono::duration_cast<std::chrono::milliseconds>(t1 - t0).count();
+        const double ms = std::chrono::duration<double, std::milli>(t1 - t0).count();
         cv::putText(frame, cv::format("%.1f ms", ms), cv::Point(10, 60),
                     cv::FONT_HERSHEY_SIMPLEX, 0.8, cv::Scalar(255, 255, 255), 2);
 
@@ -149,6 +149,12 @@ int main(int argc, char** argv) {
         for (const auto& box : boxes) {
             cv::rectangle(frame, cv::Rect(box.x, box.y, box.width, box.height), cv::Scalar(0, 255, 0), 2);
         }
+        //
+        // if (!writer.isOpened()) {
+        //     writer.open("demo.mp4", cv::VideoWriter::fourcc('m', 'p', '4', 'v'), 20, frame.size());
+        // }
+        // writer.write(frame);
+
         cv::imshow("Gray", gray);
         cv::imshow("Mask", mask);
         cv::imshow("Frame", frame);
