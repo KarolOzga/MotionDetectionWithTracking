@@ -9,7 +9,6 @@
 
 #include <gtest/gtest.h>
 #include "BoundedQueue.h"
-#include "../cmake-build-release/_deps/googletest-src/googletest/include/gtest/gtest.h"
 
 // One thread: elements come out in the same order they went in.
 TEST(BoundedQueueTest, KeepsFifoOrder) {
