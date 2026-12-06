@@ -198,17 +198,4 @@ int main(int argc, char** argv) {
     }
     reader.join();
 
-    const double totalMs = std::chrono::duration<double, std::milli>(
-        std::chrono::steady_clock::now() - loopStart).count();
-
-    std::cout << "End-to-end FPS: " << 1000.0 * counter / totalMs << "\n";
-    std::cout << 1000000* counter / sum << " fps" << std::endl;
-    std::cout << "Average frames loading time: " << totalFramesLoadingTime / counter << " us" << std::endl;
-    std::cout << "Average draw time: " << drawTimeSum / counter << " us" << std::endl;
-    std::cout << "Background average time: " << backgroundTimeSum / counter << " us" << std::endl;
-    std::cout << "Objects average time: " << objectsTimeSum / counter << " us" << std::endl;
-    std::cout << "Morphology average time: " << morphologyTimeSum / counter << " us" << std::endl;
-    std::cout << "Merge average time: " << mergeTimeSum / counter << " us" << std::endl;
-    std::cout << "Tracker average time: " << trackerTimeSum / counter << " us" << std::endl;
-
 }
