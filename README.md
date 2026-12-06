@@ -143,8 +143,6 @@ Run on a video file (press `ESC` to quit):
 ./build/motion_detector path/to/video.mp4
 ```
 
-When the program ends it prints the average time of every stage per frame.
-
 ## Tests
 
 Unit tests use GoogleTest (downloaded automatically by CMake) and run on small hand-made
