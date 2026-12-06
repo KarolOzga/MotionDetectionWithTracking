@@ -1,10 +1,13 @@
 #include <iostream>
 #include <string>
+#include <thread>
 #include <opencv2/opencv.hpp>
 #include "BackgroundModel.h"
 #include "ConnectedComponents.h"
 #include "Morphology.h"
 #include "Tracker.h"
+#include "BoundedQueue.h"
+
 constexpr int ESC_KEY = 27;
 constexpr int WORK_WIDTH = 960;
 
@@ -62,33 +65,53 @@ int main(int argc, char** argv) {
     background_model.initialize(initialFrames);
     cap.set(cv::CAP_PROP_POS_FRAMES, 0);
 
-    // int counter = 0;
-    // long double sum = 0;
+    BoundedQueue<cv::Mat> frameQueue(4);
 
-    while (cap.read(frame)) {
-        // const auto fps0 = std::chrono::steady_clock::now();
+    std::thread reader([&]()
+    {
+        while (true) {
+            cv::Mat f;
+            if (!cap.read(f)) break;
+            if (!frameQueue.push(std::move(f))) break;
+        }
+        frameQueue.close();
+    });
+    // cv::VideoWriter writer;
+    while (auto item = frameQueue.pop()) {
+        cv::Mat frame = std::move(*item);
+        const auto fps0 = std::chrono::steady_clock::now();
         const auto t0 = std::chrono::steady_clock::now();
         const double scale = static_cast<double>(WORK_WIDTH) / frame.cols;
+
+
         cv::resize(frame, frame, cv::Size(), scale, scale, cv::INTER_AREA);
-        // counter += 1;
 
         cv::cvtColor(frame, gray, cv::COLOR_BGR2GRAY);
 
         cv::GaussianBlur(gray, gray, cv::Size(5, 5), 0);
 
+
+
         cv::Mat mask = background_model.update(gray);
+
+
         mask = Morphology::open(mask, 3);
         mask = Morphology::close(mask, 9);
+
+
+
         auto boxes = ConnectedComponents::findObjects(mask, 250);
+
+
         boxes = ConnectedComponents::mergeBoxes(boxes, 5);
+
+
         const auto& tracks = tracker.update(boxes);
 
-        const auto fps1 = std::chrono::steady_clock::now();
-        // const double t = std::chrono::duration_cast<std::chrono::milliseconds>(fps1 - fps0).count();
-        // sum += t;
 
+        const auto draw_t0 = std::chrono::steady_clock::now();
         const auto t1 = std::chrono::steady_clock::now();
-        const double ms = std::chrono::duration_cast<std::chrono::milliseconds>(t1 - t0).count();
+        const double ms = std::chrono::duration<double, std::milli>(t1 - t0).count();
         cv::putText(frame, cv::format("%.1f ms", ms), cv::Point(10, 60),
                     cv::FONT_HERSHEY_SIMPLEX, 0.8, cv::Scalar(255, 255, 255), 2);
 
@@ -126,12 +149,20 @@ int main(int argc, char** argv) {
         for (const auto& box : boxes) {
             cv::rectangle(frame, cv::Rect(box.x, box.y, box.width, box.height), cv::Scalar(0, 255, 0), 2);
         }
+        //
+        // if (!writer.isOpened()) {
+        //     writer.open("demo.mp4", cv::VideoWriter::fourcc('m', 'p', '4', 'v'), 20, frame.size());
+        // }
+        // writer.write(frame);
 
         cv::imshow("Gray", gray);
         cv::imshow("Mask", mask);
         cv::imshow("Frame", frame);
-        if (cv::waitKey(delay) == ESC_KEY) break;
+        if (cv::waitKey(delay) == ESC_KEY) {
+            frameQueue.close();
+            break;
+        };
     }
+    reader.join();
 
-    // std::cout << 1000* counter / sum << " fps" << std::endl;
 }

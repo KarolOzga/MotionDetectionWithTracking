@@ -38,7 +38,8 @@ FetchContent_MakeAvailable(googletest)
 enable_testing()
 add_executable(tests tests/test_connected_components.cpp
         tests/test_morphology.cpp
-        tests/test_tracker.cpp)
+        tests/test_tracker.cpp
+        tests/test_bounded_queue.cpp)
 target_link_libraries(tests PRIVATE motion_lib GTest::gtest_main)
 
 include(GoogleTest)
