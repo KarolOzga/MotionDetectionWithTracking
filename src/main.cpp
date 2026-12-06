@@ -9,7 +9,7 @@
 #include "BoundedQueue.h"
 
 constexpr int ESC_KEY = 27;
-constexpr int WORK_WIDTH = 1920;
+constexpr int WORK_WIDTH = 960;
 
 namespace {
     cv::Scalar colorForId(int id) {

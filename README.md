@@ -293,7 +293,7 @@ loop is much faster.
 - [x] Performance measurements per stage
 - [x] Vectorisation-friendly morphology (27.4 ms -> 1.3 ms)
 - [x] Concurrency: reader thread with a bounded queue (producer-consumer), +36-60% FPS
-- [ ] Unit tests for `BoundedQueue` and a ThreadSanitizer build in CI
+- [x] Unit tests for `BoundedQueue` and a ThreadSanitizer build in CI
 - [ ] Stage 7: events, for example counting objects that cross a virtual line
 - [ ] Region of interest, to ignore areas without relevant motion (sky, bushes)
 - [ ] Better assignment: Hungarian algorithm, Kalman filter
