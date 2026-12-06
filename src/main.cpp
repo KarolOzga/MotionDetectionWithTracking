@@ -1,10 +1,13 @@
 #include <iostream>
 #include <string>
+#include <thread>
 #include <opencv2/opencv.hpp>
 #include "BackgroundModel.h"
 #include "ConnectedComponents.h"
 #include "Morphology.h"
 #include "Tracker.h"
+#include "BoundedQueue.h"
+
 constexpr int ESC_KEY = 27;
 constexpr int WORK_WIDTH = 1920;
 
@@ -73,13 +76,24 @@ int main(int argc, char** argv) {
     long long drawTimeSum = 0;
 
     int capReadTimeSum = 0;
-    while (true) {
+
+    BoundedQueue<cv::Mat> frameQueue(4);
+
+    std::thread reader([&]()
+    {
+        while (true) {
+            cv::Mat f;
+            if (!cap.read(f)) break;
+            if (!frameQueue.push(std::move(f))) break;
+        }
+        frameQueue.close();
+    });
+
+    const auto loopStart = std::chrono::steady_clock::now();
+    while (auto item = frameQueue.pop()) {
+        cv::Mat frame = std::move(*item);
         const auto fps0 = std::chrono::steady_clock::now();
         counter += 1;
-        const auto read_t0 = std::chrono::steady_clock::now();
-        if (!cap.read(frame)) break;
-        const auto read_t1 = std::chrono::steady_clock::now();
-        capReadTimeSum += std::chrono::duration_cast<std::chrono::microseconds>(read_t1 - read_t0).count();
         const auto t0 = std::chrono::steady_clock::now();
         const double scale = static_cast<double>(WORK_WIDTH) / frame.cols;
 
@@ -177,11 +191,18 @@ int main(int argc, char** argv) {
         cv::imshow("Gray", gray);
         cv::imshow("Mask", mask);
         cv::imshow("Frame", frame);
-        if (cv::waitKey(delay) == ESC_KEY) break;
+        if (cv::waitKey(delay) == ESC_KEY) {
+            frameQueue.close();
+            break;
+        };
     }
+    reader.join();
 
+    const double totalMs = std::chrono::duration<double, std::milli>(
+        std::chrono::steady_clock::now() - loopStart).count();
+
+    std::cout << "End-to-end FPS: " << 1000.0 * counter / totalMs << "\n";
     std::cout << 1000000* counter / sum << " fps" << std::endl;
-    std::cout << "Average cap read time: " << capReadTimeSum / counter << " us" << std::endl;
     std::cout << "Average frames loading time: " << totalFramesLoadingTime / counter << " us" << std::endl;
     std::cout << "Average draw time: " << drawTimeSum / counter << " us" << std::endl;
     std::cout << "Background average time: " << backgroundTimeSum / counter << " us" << std::endl;
@@ -189,4 +210,5 @@ int main(int argc, char** argv) {
     std::cout << "Morphology average time: " << morphologyTimeSum / counter << " us" << std::endl;
     std::cout << "Merge average time: " << mergeTimeSum / counter << " us" << std::endl;
     std::cout << "Tracker average time: " << trackerTimeSum / counter << " us" << std::endl;
+
 }

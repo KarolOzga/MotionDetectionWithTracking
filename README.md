@@ -95,6 +95,7 @@ MotionDetectionWithTracking/
 ├── include/
 │   ├── Box.h
 │   ├── BackgroundModel.h
+│   ├── BoundedQueue.h
 │   ├── ConnectedComponents.h
 │   ├── Morphology.h
 │   └── Tracker.h
@@ -228,12 +229,46 @@ with one instruction. The vertical pass works the same way, combining whole rows
 `y - half ... y + half`. The unit tests for morphology pass unchanged, which confirms that
 the output did not change.
 
-### What next
+### Concurrency: reader thread with a bounded queue
 
-Since reading and decoding takes about 80% of the frame time, parallelising the image
-processing stages would give little gain (Amdahl's law). The next step is a separate reader
-thread that decodes frames into a bounded queue while the main thread processes the previous
-frame, so the frame time becomes the slower of the two stages instead of their sum.
+After the morphology optimisation, reading and decoding the video took most of the frame
+time, so parallelising the image processing stages would give little gain (Amdahl's law).
+Instead, decoding and processing now run at the same time (producer-consumer):
+
+```
+reader thread:  read(1) read(2) read(3) read(4) ...   --push-->  [ BoundedQueue ]
+main thread:            proc(1) proc(2) proc(3) ...   <--pop---  [ BoundedQueue ]
+```
+
+- `BoundedQueue<T>` (`include/BoundedQueue.h`) is a thread-safe queue written by hand with
+  `std::mutex` and two `std::condition_variable`s (`not_full`, `not_empty`).
+- It has a fixed capacity (4 frames), so the reader cannot fill the memory with decoded
+  frames when processing is slower.
+- `close()` ends the work cleanly in both directions: the reader closes the queue at the end
+  of the video, and the main thread closes it when the user presses `ESC`, so the reader stops
+  instead of waiting forever on a full queue. After `close()`, `pop()` still returns the
+  frames that are left and only then reports the end.
+- The main thread keeps all OpenCV GUI calls (`imshow`, `waitKey`), which must run on the main
+  thread.
+
+End-to-end FPS (the whole loop, including reading, processing and display), measured with
+`waitKey(1)` so the loop is not slowed down to the video frame rate:
+
+| Processed width | Single thread | Reader thread + queue | Gain  |
+|-----------------|---------------|-----------------------|-------|
+| 960 px          | 34.1 FPS      | 46.5 FPS              | +36%  |
+| 1920 px         | 23.9 FPS      | 38.1 FPS              | +60%  |
+
+With the reader thread, the frame time is roughly the slower of the two stages instead of
+their sum. At 960 px the loop now runs at about 21.5 ms per frame, which is about the time
+needed to decode one frame, so the bottleneck is now video decoding, not the detection code.
+The gain is larger at 1920 px because processing takes longer there, so more of it is hidden
+behind decoding.
+
+The individual stages became slightly slower with the reader thread (for example morphology
+at 960 px went from 1.28 ms to 1.64 ms), because the decoder now runs at the same time and
+competes for CPU cache and memory bandwidth. Each stage is a little slower, but the whole
+loop is much faster.
 
 ## Known limitations
 
@@ -257,7 +292,8 @@ frame, so the frame time becomes the slower of the two stages instead of their s
 - [x] Continuous integration (GitHub Actions)
 - [x] Performance measurements per stage
 - [x] Vectorisation-friendly morphology (27.4 ms -> 1.3 ms)
-- [ ] Concurrency: reader thread with a bounded queue (producer-consumer)
+- [x] Concurrency: reader thread with a bounded queue (producer-consumer), +36-60% FPS
+- [ ] Unit tests for `BoundedQueue` and a ThreadSanitizer build in CI
 - [ ] Stage 7: events, for example counting objects that cross a virtual line
 - [ ] Region of interest, to ignore areas without relevant motion (sky, bushes)
 - [ ] Better assignment: Hungarian algorithm, Kalman filter
